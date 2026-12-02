@@ -42,7 +42,13 @@ jobs:
 
       - name: Build APK
         working-directory: android
-        run: gradle assembleRelease
+        run: |
+          # Maven Central이 가끔 429(요청 과다)를 돌려주므로 몇 번 다시 시도한다
+          for i in 1 2 3 4; do
+            gradle assembleRelease --no-daemon && exit 0
+            echo "retry $i"; sleep $((i * 45))
+          done
+          exit 1
 
       - uses: actions/upload-artifact@v4
         with:
