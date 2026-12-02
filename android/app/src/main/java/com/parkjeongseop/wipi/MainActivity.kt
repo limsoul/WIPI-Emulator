@@ -19,6 +19,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -393,29 +395,54 @@ class MainActivity : ComponentActivity() {
         // targetSdk 35+는 edge-to-edge가 강제라, 시스템 바 영역을 비워 두지 않으면 게임 화면 윗줄이
         // 상태바 밑으로, 키패드 아랫줄이 제스처 바 밑으로 들어간다.
         Box(modifier = Modifier.fillMaxSize().background(Color(0xFF202020)).systemBarsPadding()) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // 화면 영역 — ContentScale.Fit이 영역 안에서 레터박스 (키패드 침범 없음)
-                Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    frame?.let {
-                        Image(
-                            bitmap = it,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            filterQuality = FilterQuality.None,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } ?: Text(stringResource(R.string.emulator_loading), color = Color.White)
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val landscape = maxWidth > maxHeight
+                // 게임 화면 — ContentScale.Fit이 영역 안에서 레터박스 (키패드 침범 없음)
+                val screen: @Composable (Modifier) -> Unit = { m ->
+                    Box(modifier = m, contentAlignment = Alignment.Center) {
+                        frame?.let {
+                            Image(
+                                bitmap = it,
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                filterQuality = FilterQuality.None,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } ?: Text(stringResource(R.string.emulator_loading), color = Color.White)
+                    }
                 }
 
-                Keypad(
-                    layout = settings.keypadLayout,
-                    size = settings.keypadSize,
-                    hapticsEnabled = settings.keypadHaptics,
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
-                )
+                if (landscape) {
+                    // 가로: 왼쪽 방향키 | 가운데 화면 | 오른쪽 숫자키 (반전 배치면 좌우를 바꾼다)
+                    // 화면 폭은 높이 기준 3:4(피처폰 세로 화면)만큼 잡고, 남는 폭을 양쪽 키패드가 나눠 갖는다
+                    val screenWidth = minOf(maxHeight * 0.75f, maxWidth * 0.6f)
+                    val mirrored = settings.keypadLayout == KeypadLayout.GamepadMirrored
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        LandscapeKeys(
+                            rows = if (mirrored) NUMBER_ROWS else DIRECTION_ROWS,
+                            hapticsEnabled = settings.keypadHaptics,
+                            modifier = Modifier.weight(1f).fillMaxHeight().padding(8.dp),
+                        )
+                        screen(Modifier.width(screenWidth).fillMaxHeight())
+                        LandscapeKeys(
+                            rows = if (mirrored) DIRECTION_ROWS else NUMBER_ROWS,
+                            hapticsEnabled = settings.keypadHaptics,
+                            // 우상단 일시정지·설정 버튼 자리를 비워 둔다
+                            modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, end = 8.dp, top = 48.dp, bottom = 8.dp),
+                        )
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        screen(Modifier.fillMaxWidth().weight(1f))
+
+                        Keypad(
+                            layout = settings.keypadLayout,
+                            size = settings.keypadSize,
+                            hapticsEnabled = settings.keypadHaptics,
+                            modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        )
+                    }
+                }
             }
 
             // 좌상단: 성능 표시 (설정에서 켠 경우)
@@ -724,6 +751,12 @@ fun Keypad(layout: KeypadLayout, size: KeypadSize, hapticsEnabled: Boolean, modi
             }
         }
     }
+}
+
+/** 가로 화면용 한쪽 키 묶음 — 세로 높이를 키 줄이 똑같이 나눠 갖는다 */
+@Composable
+private fun LandscapeKeys(rows: List<List<Key?>>, hapticsEnabled: Boolean, modifier: Modifier = Modifier) {
+    KeyGrid(rows, hapticsEnabled, modifier)
 }
 
 /** 키를 격자로 채운다 — 줄과 칸이 주어진 크기를 똑같이 나눠 갖는다 */

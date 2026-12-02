@@ -1,0 +1,50 @@
+name: Android APK (landscape)
+
+on:
+  push:
+    branches: [landscape-mode]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install NDK 27.1
+        run: echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"
+
+      - name: Rust Android target
+        run: rustup target add aarch64-linux-android
+
+      - name: Build Rust core (.so)
+        working-directory: rust
+        run: |
+          # 저장소의 .cargo/config.toml은 macOS 경로라 CI에서는 Linux NDK 경로로 덮어쓴다
+          BIN="$ANDROID_HOME/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          rm -f .cargo/config.toml
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android26-clang"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+          export CC_aarch64_linux_android="$BIN/aarch64-linux-android26-clang"
+          export AR_aarch64_linux_android="$BIN/llvm-ar"
+          cargo build --release --target aarch64-linux-android -p wipi_android
+          mkdir -p ../android/app/src/main/jniLibs/arm64-v8a
+          cp target/aarch64-linux-android/release/libwipi_android.so ../android/app/src/main/jniLibs/arm64-v8a/
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Build APK
+        working-directory: android
+        run: gradle assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wipi-landscape-apk
+          path: android/app/build/outputs/apk/release/*.apk
